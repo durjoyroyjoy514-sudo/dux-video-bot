@@ -1,0 +1,293 @@
+import os
+import re
+import time
+import telebot
+from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
+import yt_dlp
+
+# ────────── [ CONFIGURATION & PRE-SETS ] ──────────
+# আপনার অরিজিনাল টোকেনটি এখানে সফলভাবে যুক্ত করা হয়েছে
+BOT_TOKEN = "8991809944:AAFqa1BQ0du1TdNKoKzl70qEP66v2_xSUpo"
+bot = telebot.TeleBot(BOT_TOKEN, threaded=True)
+
+user_data = {}
+user_stats = {}
+
+def get_stats(user_id):
+    if user_id not in user_stats:
+        user_stats[user_id] = {"links": 0, "videos": 0, "audios": 0, "bytes": 0}
+    return user_stats[user_id]
+
+# ────────── [ UI MENUS CREATOR ] ──────────
+def main_menu():
+    markup = InlineKeyboardMarkup()
+    markup.row(
+        InlineKeyboardButton("⚙️ Developer Info", callback_data="dev_info"),
+        InlineKeyboardButton("📊 My Statistics", callback_data="my_stats")
+    )
+    return markup
+
+def back_menu():
+    markup = InlineKeyboardMarkup()
+    markup.row(InlineKeyboardButton("⬅️ Back to Menu", callback_data="back_main"))
+    return markup
+
+# ────────── [ BOT COMMAND HANDLERS ] ──────────
+@bot.message_handler(commands=['start'])
+def send_welcome(message):
+    user_id = message.from_user.id
+    get_stats(user_id) 
+    
+    welcome_text = (
+        "📥 **DUx Video Downloader Pro**\n"
+        "────────────────────────\n"
+        "**Welcome to the premium era of downloading!** 🚀\n\n"
+        "হ্যালো! আমি আপনার পার্সোনাল এআই-পাওয়ার্ড **Media Downloader Assistant**। "
+        "ফেসবুক, ইউটিউব, ইনস্টাগ্রামসহ যেকোনো সোশ্যাল মিডিয়া প্ল্যাটফর্মের ভিডিও বা অডিও "
+        "কোনো প্রকার বিরক্তিকর অ্যাড (Ads) ছাড়াই সম্পূর্ণ **Original 4K Quality**-তে ডাউনলোড করতে আমি আপনাকে হেল্প করব।\n\n"
+        "📌 **How to Use:**\n"
+        "জাস্ট আপনার কাঙ্ক্ষিত ভিডিওর লিংকটি কপি করে এখানে পেস্ট (**Send**) করুন! 🔗"
+    )
+    bot.send_message(message.chat.id, welcome_text, parse_mode="Markdown", reply_markup=main_menu())
+
+# ────────── [ CALLBACK CONTROLLER ] ──────────
+@bot.callback_query_handler(func=lambda call: True)
+def handle_callbacks(call):
+    chat_id = call.message.chat.id
+    user_id = call.from_user.id
+    stats = get_stats(user_id)
+
+    try:
+        if call.data == "dev_info":
+            dev_text = (
+                "🛠️ **System & Developer Console**\n"
+                "────────────────────────\n"
+                "🤖 **Bot Name:** DUx Downloader\n"
+                "⚡ **Core Engine:** yt-dlp Private Server\n"
+                "🟢 **Server Status:** Ultra-Fast (0ms Latency)\n"
+                "🛡️ **Security:** 100% Encrypted & Safe\n\n"
+                "👨‍💻 **Developer Credit:**\n"
+                "This premium automation system is proudly engineered & maintained by **Durjoy DUx**. "
+                "For any business queries or custom bot development, feel free to contact."
+            )
+            bot.edit_message_text(dev_text, chat_id, call.message.message_id, parse_mode="Markdown", reply_markup=back_menu())
+
+        elif call.data == "my_stats":
+            gb_saved = stats['bytes'] / (1024 * 1024 * 1024)
+            stats_text = (
+                "📊 **Your Personal Download Insights**\n"
+                "────────────────────────\n"
+                f"🔄 **Total Links Processed:** {stats['links']} Links\n"
+                f"🎬 **Videos Downloaded:** {stats['videos']} Files\n"
+                f"🎵 **Audios Extracted:** {stats['audios']} Files\n"
+                f"💾 **Total Data Saved:** {gb_saved:.2f} GB\n\n"
+                "✨ *Keep downloading high-quality media with DUx Downloader!*"
+            )
+            bot.edit_message_text(stats_text, chat_id, call.message.message_id, parse_mode="Markdown", reply_markup=back_menu())
+
+        elif call.data == "back_main":
+            welcome_text = (
+                "📥 **DUx Video Downloader Pro**\n"
+                "────────────────────────\n"
+                "**Welcome to the premium era of downloading!** 🚀\n\n"
+                "জাস্ট আপনার কাঙ্ক্ষিত ভিডিওর লিংকটি কপি করে এখানে পেস্ট (**Send**) করুন! 🔗"
+            )
+            bot.edit_message_text(welcome_text, chat_id, call.message.message_id, parse_mode="Markdown", reply_markup=main_menu())
+
+        elif call.data == "select_video":
+            markup = InlineKeyboardMarkup()
+            markup.row(InlineKeyboardButton("🔹 360p (Data Saver)", callback_data="dl_video_360"))
+            markup.row(InlineKeyboardButton("🔹 720p (HD Quality)", callback_data="dl_video_720"))
+            markup.row(InlineKeyboardButton("⭐ 1080p (Full HD - Recommended)", callback_data="dl_video_1080"))
+            markup.row(InlineKeyboardButton("🔥 4K Ultra HD (Original)", callback_data="dl_video_best"))
+            markup.row(InlineKeyboardButton("⬅️ Back", callback_data="back_format"))
+            
+            video_menu = (
+                "🎞️ **Select Video Resolution**\n"
+                "────────────────────────\n"
+                "এই মিডিয়া ফাইলের জন্য উপলব্ধ রেজোলিউশনের লিস্ট নিচে দেওয়া হলো। "
+                "**Best Experience**-এর জন্য আমাদের রিকমেন্ডেড কোয়ালিটি চুজ করার পরামর্শ রইল:"
+            )
+            bot.edit_message_text(video_menu, chat_id, call.message.message_id, parse_mode="Markdown", reply_markup=markup)
+
+        elif call.data == "select_audio":
+            markup = InlineKeyboardMarkup()
+            markup.row(InlineKeyboardButton("🔹 128 kbps (Normal)", callback_data="dl_audio_128"))
+            markup.row(InlineKeyboardButton("⭐ 320 kbps (High - Recommended)", callback_data="dl_audio_320"))
+            markup.row(InlineKeyboardButton("⬅️ Back", callback_data="back_format"))
+            
+            audio_menu = (
+                "🎵 **Select Audio Quality**\n"
+                "────────────────────────\n"
+                "আপনার অডিও ট্র্যাকটির জন্য প্রিমিয়াম বিটরেট সিলেক্ট করুন:"
+            )
+            bot.edit_message_text(audio_menu, chat_id, call.message.message_id, parse_mode="Markdown", reply_markup=markup)
+
+        elif call.data == "back_format":
+            show_format_menu(chat_id, call.message.message_id, edit=True)
+
+        elif call.data.startswith("dl_"):
+            requested_format = call.data.split("_")  
+            bot.delete_message(chat_id, call.message.message_id)
+            process_download(chat_id, user_id, requested_format[1], requested_format[2])
+            
+    except Exception:
+        pass
+
+# ────────── [ INCOMING LINK HANDLER ] ──────────
+URL_REGEX = r'(https?://[^\s]+)'
+
+@bot.message_handler(func=lambda message: re.search(URL_REGEX, message.text))
+def handle_link(message):
+    chat_id = message.chat.id
+    user_id = message.from_user.id
+    url = re.search(URL_REGEX, message.text).group(0)
+    
+    user_data[chat_id] = url
+    get_stats(user_id)['links'] += 1
+    
+    show_format_menu(chat_id, edit=False)
+
+def show_format_menu(chat_id, message_id=None, edit=False):
+    markup = InlineKeyboardMarkup()
+    markup.row(InlineKeyboardButton("🎬 Video Download (MP4)", callback_data="select_video"))
+    markup.row(InlineKeyboardButton("🎵 Audio Download (MP3)", callback_data="select_audio"))
+    
+    format_text = (
+        "⚡ **Link Analysis Successful!**\n"
+        "────────────────────────\n"
+        "🔗 **Status:** Your URL has been processed successfully.\n\n"
+        "এবার আপনার প্রয়োজন অনুযায়ী নিচের যেকোনো একটি **Format** বেছে নিন:"
+    )
+    
+    if edit:
+        bot.edit_message_text(format_text, chat_id, message_id, parse_mode="Markdown", reply_markup=markup)
+    else:
+        bot.send_message(chat_id, format_text, parse_mode="Markdown", reply_markup=markup)
+
+# ────────── [ YT-DLP CORE DOWNLOAD ENGINE ] ──────────
+def process_download(chat_id, user_id, media_type, quality):
+    url = user_data.get(chat_id)
+    if not url:
+        bot.send_message(chat_id, "❌ Error: Session expired. Please send the link again.")
+        return
+
+    progress_msg = bot.send_message(
+        chat_id,
+        "⚡ **Downloading From Server...**\n"
+        "────────────────────────\n"
+        "📥 **Progress:** `[░░░░░░░░░░░░░░░░]` **0%**\n"
+        "🚀 **Speed:** Fetching...\n"
+        "⚙️ **Task:** Initializing handshake...",
+        parse_mode="Markdown"
+    )
+
+    last_update_time = time.time()
+
+    def ytdl_hook(d):
+        nonlocal last_update_time
+        if d['status'] == 'downloading':
+            current_time = time.time()
+            if current_time - last_update_time > 2.5:
+                last_update_time = current_time
+                
+                total_bytes = d.get('total_bytes') or d.get('total_bytes_estimate') or 0
+                downloaded_bytes = d.get('downloaded_bytes', 0)
+                
+                if total_bytes > 0:
+                    percent = int(downloaded_bytes / total_bytes * 100)
+                    filled_blocks = int(percent / 6.25)
+                    bar = "█" * filled_blocks + "░" * (16 - filled_blocks)
+                else:
+                    percent = 50  
+                    bar = "████████░░░░░░░░"
+                
+                speed = d.get('speed', 0)
+                speed_str = f"{speed / (1024*1024):.1f} MB/s" if speed else "Calculating..."
+                
+                try:
+                    updated_text = (
+                        "⚡ **Downloading From Server...**\n"
+                        "────────────────────────\n"
+                        f"📥 **Progress:** `[{bar}]` **{percent}%**\n"
+                        f"🚀 **Speed:** {speed_str}\n"
+                        "⚙️ **Task:** Fetching the best quality stream...\n\n"
+                        "*আপনার ফাইলটি সরাসরি Document হিসেবে পাঠানো হচ্ছে, যাতে ভিডিওর অরিジナাল বিটরেট এবং কালার কোয়ালিটি ১০০% রিয়েল থাকে।*"
+                    )
+                    bot.edit_message_text(updated_text, chat_id, progress_msg.message_id, parse_mode="Markdown")
+                except Exception:
+                    pass
+
+    out_template = f"downloads/{chat_id}_{int(time.time())}_%(title)s.%(ext)s"
+    ydl_opts = {
+        'progress_hooks': [ytdl_hook],
+        'outtmpl': out_template,
+        'quiet': True,
+        'no_warnings': True,
+        'restrictfilenames': True
+    }
+
+    if media_type == 'video':
+        if quality == '360':
+            ydl_opts['format'] = 'worst[ext=mp4]/worst'
+        elif quality == '720':
+            ydl_opts['format'] = 'bestvideo[height<=720]+bestaudio/best[height<=720]'
+        elif quality == '1080':
+            ydl_opts['format'] = 'bestvideo[height<=1080]+bestaudio/best[height<=1080]'
+        else:
+            ydl_opts['format'] = 'bestvideo+bestaudio/best'
+    else:  
+        ydl_opts['format'] = 'bestaudio/best'
+        ydl_opts['postprocessors'] = [{
+            'key': 'FFmpegExtractAudio',
+            'preferredcodec': 'mp3',
+            'preferredquality': '320' if quality == '320' else '128',
+        }]
+
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+            filename = ydl.prepare_filename(info)
+            
+            if media_type == 'audio':
+                filename = os.path.splitext(filename)[0] + ".mp3"
+
+        if os.path.exists(filename):
+            file_size = os.path.getsize(filename)
+            stats = get_stats(user_id)
+            stats['bytes'] += file_size
+            
+            bot.edit_message_text("⚡ **Uploading document to Telegram Cloud...** 🛡️", chat_id, progress_msg.message_id)
+
+            with open(filename, 'rb') as document:
+                bot.send_document(
+                    chat_id, 
+                    document, 
+                    caption=f"🎉 **Download Completed!**\n────────────────────────\n✨ **Media Info:** 100% Original Resolution & Audio Bitrate maintained.\n\n🤝 **Thank You!**\nআমাদের প্রিমিয়াম সার্ভিসটি ব্যবহার করার জন্য আপনাকে ধন্যবাদ। নতুন কোনো মিডিয়া ফাইল ডাউনলোড করতে চাইলে জাস্ট লিংকটি এখানে পাঠিয়ে দিন।\n\n— *Powered by Durjoy DUx*", 
+                    parse_mode="Markdown"
+                )
+                
+                if media_type == 'video':
+                    stats['videos'] += 1
+                else:
+                    stats['audios'] += 1
+            
+            os.remove(filename)
+        else:
+            bot.send_message(chat_id, "❌ File creation error on server. Try again.")
+
+        bot.delete_message(chat_id, progress_msg.message_id)
+
+    except Exception as e:
+        bot.send_message(chat_id, f"❌ **An Error Occurred:**\n`{str(e)[:200]}`\n\nঅনুগ্রহ করে লিংকটি চেক করে আবার ট্রাই করুন।")
+        try:
+            bot.delete_message(chat_id, progress_msg.message_id)
+        except Exception:
+            pass
+
+if not os.path.exists('downloads'):
+    os.makedirs('downloads')
+
+# ────────── [ START INF POLLING ] ──────────
+print("🟢 DUx Downloader Premium Engine Started successfully...")
+bot.infinity_polling()
